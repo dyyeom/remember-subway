@@ -86,7 +86,7 @@
   870점 · 🔥5일
   https://apps.apple.com/app/id6819558739
   ```
-- Game Center는 지역별 일일 반복 리더보드 `com.evolvingark.remembersubway.daily.<regionID>.v1`(capital·busan·daegu·gwangju·daejeon)에 마감 점수를 제출한다. 0점은 제출하지 않는다. 미로그인·전송 실패 시 제출 대기로 두고 같은 한국 날짜 안에서만 다시 보내며, 날이 바뀐 대기분은 버린다(일일 리더보드는 그날이 지나면 닫힘). 등록은 `Tools/register_game_center_leaderboards.py --kind daily --localize --apply`로 하며 반복 시작 2026-12-15 0시(KST), 기간 `P1D`, 규칙 `FREQ=DAILY;INTERVAL=1`, 점수 범위 0~1000, 한국어 `오늘의 10역 · 수도권`/영어 `Daily 10 · Seoul Metro Area` 형식 현지화를 쓴다.
+- Game Center는 지역별 일일 반복 리더보드 `com.evolvingark.remembersubway.daily.<regionID>.v1`(capital·busan·daegu·gwangju·daejeon)에 마감 점수를 제출한다. 0점은 제출하지 않는다. 미로그인·전송 실패 시 제출 대기로 두고 같은 한국 날짜 안에서만 다시 보내며, 날이 바뀐 대기분은 버린다(일일 리더보드는 그날이 지나면 닫힘). 등록은 `Tools/register_game_center_leaderboards.py --kind daily --localize --apply`로 하며 반복 시작 2026-12-15 0시(KST), 기간 `PT24H`, 규칙 `FREQ=DAILY;INTERVAL=1`, 점수 범위 0~1000, 한국어 `오늘의 10역 · 수도권`/영어 `Daily 10 · Seoul Metro Area` 형식 현지화를 쓴다.
 - 기록 시트에 `오늘의 10역` 섹션(최근 14일 참여 점, 참여한 날, 최고·평균 점수, 연속·최장 연속 참여)을 둔다.
 
 ## 3. 멀티플레이 요구사항

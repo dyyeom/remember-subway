@@ -68,7 +68,7 @@ def daily_entries(catalog: dict, start_date_key: str) -> list[dict]:
             "score_range_end": "1000",
             "recurrence": {
                 "recurrenceStartDate": kst_midnight_utc(start_date_key),
-                "recurrenceDuration": "P1D",
+                "recurrenceDuration": "PT24H",
                 "recurrenceRule": "FREQ=DAILY;INTERVAL=1",
             },
         })
