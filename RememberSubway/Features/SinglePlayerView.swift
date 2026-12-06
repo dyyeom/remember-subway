@@ -278,13 +278,9 @@ struct SinglePlayerChallengePlayView: View {
                     .padding(.top, layout.statusTop)
 
                     if isDaily {
-                        VStack(spacing: keyboardPresented ? 4 : 8) {
-                            Text(dailyTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                            DailyMarksRow(marks: session.marks, total: session.questionLimit ?? DailyChallenge.questionCount)
-                        }
-                        .padding(.top, layout.contextTop)
+                        // 회차·지역은 내비게이션 제목에 있으므로 여기서는 결과 칸만 보여 준다.
+                        DailyMarksRow(marks: session.marks, total: session.questionLimit ?? DailyChallenge.questionCount)
+                            .padding(.top, layout.contextTop)
                     } else {
                         Text(AppLocalization.format(
                             "single.challengeTitle.format",
@@ -345,7 +341,7 @@ struct SinglePlayerChallengePlayView: View {
         .accessibilityHidden(isPreparing || showStopConfirmation)
         .background(SubwayTheme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
-        .navigationTitle(isDaily ? AppLocalization.text("daily.title") : AppLocalization.text("single.challenge"))
+        .navigationTitle(isDaily ? dailyTitle : AppLocalization.text("single.challenge"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // 준비·플레이·결과 내내 하단 탭 바를 숨겨 게임 화면에 집중하게 한다. 홈으로 돌아가면 다시 보인다.
@@ -456,7 +452,7 @@ struct SinglePlayerChallengePlayView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 18) {
-                Text(isDaily ? dailyTitle : AppLocalization.text("single.preparation.eyebrow"))
+                Text(isDaily ? AppLocalization.text("daily.preparation.eyebrow") : AppLocalization.text("single.preparation.eyebrow"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(SubwayTheme.muted)
 

@@ -994,6 +994,22 @@
         }
       }
     },
+    "daily.preparation.eyebrow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a day"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하루 한 번 도전"
+          }
+        }
+      }
+    },
     "daily.preparation.title" : {
       "localizations" : {
         "en" : {
