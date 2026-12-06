@@ -10,6 +10,7 @@ struct StatsView: View {
 
     var body: some View {
         List {
+            DailyChallengeStatsSection()
             Section(AppLocalization.text("stats.multiplayer.section")) {
                 LabeledContent(AppLocalization.text("stats.matches"), value: AppLocalization.format("count.times.format", profile?.matches ?? 0))
                 LabeledContent(AppLocalization.text("stats.wins"), value: AppLocalization.format("count.times.format", profile?.wins ?? 0))

@@ -8,6 +8,7 @@ struct RootTabView: View {
     @Query private var settings: [AppSettingsRecord]
     @Query private var pendingAchievements: [PendingAchievementRecord]
     @Query private var singlePlayerRecords: [SinglePlayerBestRecord]
+    @Query(filter: #Predicate<DailyChallengeRecord> { $0.pendingSubmission }) private var pendingDailyRecords: [DailyChallengeRecord]
     @State private var showSettings = false
     @State private var showStats = false
     @State private var showStorageNotice: Bool
@@ -83,6 +84,8 @@ struct RootTabView: View {
             modelContext.insert(record)
         }
         try? ProgressStore.removeLegacyProgressIfNeeded(settings: record, context: modelContext)
+        // 이전 실행에서 오늘의 10역 도중 앱이 종료됐다면 남은 문제를 오답으로 채워 마감한다.
+        try? ProgressStore.finalizeAbandonedDailyChallenges(context: modelContext)
     }
 
     private func syncGameCenterQueue() async {
@@ -93,6 +96,18 @@ struct RootTabView: View {
         }
         for record in singlePlayerRecords where record.pendingSubmission {
             if await gameCenter.submitSinglePlayer(score: record.bestScore, leaderboardID: record.leaderboardID) {
+                record.pendingSubmission = false
+            }
+        }
+        // 일일 리더보드는 그날이 지나면 닫히므로 오늘 기록만 다시 보내고, 지난 날 대기분은 버린다.
+        let todayKey = DailyChallenge.dateKey(for: .now)
+        for record in pendingDailyRecords {
+            if record.dateKey != todayKey {
+                record.pendingSubmission = false
+            } else if await gameCenter.submitSinglePlayer(
+                score: record.score,
+                leaderboardID: GameCenterService.dailyLeaderboardID(regionID: record.regionID)
+            ) {
                 record.pendingSubmission = false
             }
         }

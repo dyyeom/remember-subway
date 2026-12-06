@@ -17,6 +17,11 @@ final class GameCenterService: NSObject, ObservableObject, @preconcurrency GKGam
         return "com.evolvingark.remembersubway.single.\(scope).v1"
     }
 
+    /// 지역별 오늘의 10역 일일 반복 리더보드. 하루(한국 시간 0시~)가 지나면 그날 리더보드는 닫힌다.
+    static func dailyLeaderboardID(regionID: String) -> String {
+        "com.evolvingark.remembersubway.daily.\(leaderboardComponent(regionID)).v1"
+    }
+
     func authenticate() {
         GKAccessPoint.shared.isActive = false
         GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, error in

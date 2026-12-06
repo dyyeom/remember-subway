@@ -17,6 +17,9 @@ struct SinglePlayerChallengeHomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
+                if let selectedRegion {
+                    DailyChallengeHomeCard(catalog: catalogStore.catalog, region: selectedRegion)
+                }
                 SubwayHomeHeader(
                     symbol: "trophy.fill",
                     title: AppLocalization.text("single.home.title"),
@@ -175,7 +178,10 @@ struct SinglePlayerChallengePlayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var gameCenter: GameCenterService
     @Query private var settings: [AppSettingsRecord]
+    @Query private var dailyRecords: [DailyChallengeRecord]
     @StateObject private var session: SinglePlayerSession
+    /// 오늘의 10역 공식 기록. 준비 팝업에서 `시작`을 누르는 순간 만든다.
+    @State private var dailyRecord: DailyChallengeRecord?
     @State private var answer = ""
     @State private var feedback = ""
     @State private var feedbackKind = SinglePlayerFeedbackKind.neutral
@@ -201,11 +207,15 @@ struct SinglePlayerChallengePlayView: View {
     let challengeLine: Line?
     let scopeID: String
     let leaderboardID: String
+    /// 오늘의 10역이면 그날의 한국 시간 날짜 키. nil이면 일반 싱글플레이 도전이다.
+    let dailyDateKey: String?
 
+    /// 지역·노선 상시 도전.
     init(catalog: TransitCatalog, region: Region, challengeLine: Line? = nil) {
         self.catalog = catalog
         self.region = region
         self.challengeLine = challengeLine
+        dailyDateKey = nil
         scopeID = challengeLine.map { "line:\($0.id)" } ?? "region:\(region.id)"
         leaderboardID = GameCenterService.singlePlayerLeaderboardID(regionID: region.id, lineID: challengeLine?.id)
         poolVersion = catalog.challengePoolVersion
@@ -223,6 +233,27 @@ struct SinglePlayerChallengePlayView: View {
         ))
     }
 
+    /// 오늘의 10역: 그날 지역의 고정 10문제를 하트 없이 끝까지 푼다.
+    init(catalog: TransitCatalog, region: Region, dailyDateKey: String) {
+        self.catalog = catalog
+        self.region = region
+        challengeLine = nil
+        self.dailyDateKey = dailyDateKey
+        scopeID = "daily:\(region.id)"
+        leaderboardID = GameCenterService.dailyLeaderboardID(regionID: region.id)
+        poolVersion = catalog.challengePoolVersion
+        _session = StateObject(wrappedValue: SinglePlayerSession(
+            questions: DailyChallenge.questions(catalog: catalog, regionID: region.id, dateKey: dailyDateKey),
+            questionLimit: DailyChallenge.questionCount
+        ))
+    }
+
+    private var isDaily: Bool { dailyDateKey != nil }
+
+    private var dailyTitle: String {
+        DailyChallenge.title(dateKey: dailyDateKey ?? "", regionName: region.name)
+    }
+
     var body: some View {
         ScrollView {
             if let question = session.current, let line = currentLine {
@@ -234,18 +265,35 @@ struct SinglePlayerChallengePlayView: View {
                             .font(.headline.monospacedDigit())
                             .foregroundStyle(SubwayTheme.ink)
                         Spacer()
-                        LivesView(lives: session.lives)
+                        if let limit = session.questionLimit {
+                            Text(AppLocalization.format("daily.progress.format", min(session.index + 1, limit), limit))
+                                .font(.headline.monospacedDigit())
+                                .foregroundStyle(SubwayTheme.ink)
+                                .accessibilityLabel(AppLocalization.format("daily.progress.accessibility.format", min(session.index + 1, limit), limit))
+                        } else {
+                            LivesView(lives: session.lives)
+                        }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, layout.statusTop)
 
-                    Text(AppLocalization.format(
-                        "single.challengeTitle.format",
-                        challengeLine?.name ?? AppLocalization.format("single.regionAll.format", region.name)
-                    ))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                    if isDaily {
+                        VStack(spacing: keyboardPresented ? 4 : 8) {
+                            Text(dailyTitle)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            DailyMarksRow(marks: session.marks, total: session.questionLimit ?? DailyChallenge.questionCount)
+                        }
                         .padding(.top, layout.contextTop)
+                    } else {
+                        Text(AppLocalization.format(
+                            "single.challengeTitle.format",
+                            challengeLine?.name ?? AppLocalization.format("single.regionAll.format", region.name)
+                        ))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, layout.contextTop)
+                    }
 
                     HStack(spacing: 12) {
                         Label(
@@ -297,7 +345,7 @@ struct SinglePlayerChallengePlayView: View {
         .accessibilityHidden(isPreparing || showStopConfirmation)
         .background(SubwayTheme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
-        .navigationTitle(AppLocalization.text("single.challenge"))
+        .navigationTitle(isDaily ? AppLocalization.text("daily.title") : AppLocalization.text("single.challenge"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // 준비·플레이·결과 내내 하단 탭 바를 숨겨 게임 화면에 집중하게 한다. 홈으로 돌아가면 다시 보인다.
@@ -335,6 +383,11 @@ struct SinglePlayerChallengePlayView: View {
             updateKeyboardLayout(presented: false)
         }
         .onChange(of: session.isFinished) { _, finished in if finished { finish() } }
+        // 오늘의 10역은 문제마다 진행을 저장해, 도중에 앱이 종료돼도 다음 실행 때 남은 문제만 오답으로 마감한다.
+        .onChange(of: session.marks) { _, marks in
+            guard let dailyRecord, !session.isFinished else { return }
+            try? ProgressStore.saveDailyProgress(dailyRecord, score: session.score, marks: marks, completed: false, context: modelContext)
+        }
         .onDisappear {
             revealTask?.cancel()
             timerTask?.cancel()
@@ -403,18 +456,19 @@ struct SinglePlayerChallengePlayView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 18) {
-                Text(AppLocalization.text("single.preparation.eyebrow"))
+                Text(isDaily ? dailyTitle : AppLocalization.text("single.preparation.eyebrow"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(SubwayTheme.muted)
 
-                Text(AppLocalization.text("single.preparation.title"))
+                Text(isDaily ? AppLocalization.text("daily.preparation.title") : AppLocalization.text("single.preparation.title"))
                     .font(.title2.bold())
                     .foregroundStyle(SubwayTheme.ink)
                     .multilineTextAlignment(.center)
 
-                Text(AppLocalization.text("single.preparation.message"))
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(SubwayTheme.ink)
+                Text(isDaily ? AppLocalization.text("daily.preparation.message") : AppLocalization.text("single.preparation.message"))
+                    .font(isDaily ? .body : .title3.weight(.semibold))
+                    .foregroundStyle(isDaily ? SubwayTheme.muted : SubwayTheme.ink)
+                    .multilineTextAlignment(.center)
 
                 Button(action: beginPreparation) {
                     Text(isStarting
@@ -471,7 +525,7 @@ struct SinglePlayerChallengePlayView: View {
                     .foregroundStyle(SubwayTheme.ink)
                     .multilineTextAlignment(.center)
 
-                Text(AppLocalization.text("single.stopConfirmation.message"))
+                Text(isDaily ? AppLocalization.text("daily.stopConfirmation.message") : AppLocalization.text("single.stopConfirmation.message"))
                     .font(.body)
                     .foregroundStyle(SubwayTheme.muted)
                     .multilineTextAlignment(.center)
@@ -542,11 +596,37 @@ struct SinglePlayerChallengePlayView: View {
         timerTask?.cancel()
         preparationTask?.cancel()
         showStopConfirmation = false
-        dismiss()
+        guard isDaily else {
+            dismiss()
+            return
+        }
+        // 오늘의 10역은 연습 재도전이 없으므로 남은 문제를 오답으로 채워 기록을 마감하고 결과를 보여 준다.
+        revealPendingAfterPause = false
+        feedback = ""
+        answer = ""
+        session.finishRemainingAsWrong()
     }
 
     private func beginPreparation() {
         guard isPreparing, !isStarting else { return }
+        if let dailyDateKey {
+            // 시작하는 순간 오늘 기록을 잠근다. 이미 기록이 있으면(다른 화면에서 이미 도전) 다시 풀 수 없다.
+            do {
+                guard let record = try ProgressStore.startDailyChallenge(
+                    dateKey: dailyDateKey,
+                    regionID: region.id,
+                    poolVersion: poolVersion,
+                    context: modelContext
+                ) else {
+                    dismiss()
+                    return
+                }
+                dailyRecord = record
+            } catch {
+                // 저장에 실패해도 게임은 진행하고 결과 화면에서 저장 실패를 알린다.
+                dailyRecord = nil
+            }
+        }
         isStarting = true
         preparationTask?.cancel()
         preparationTask = Task { @MainActor in
@@ -703,6 +783,10 @@ struct SinglePlayerChallengePlayView: View {
     private func finish() {
         guard !didRecord else { return }
         didRecord = true
+        if let dailyDateKey {
+            finishDaily(dateKey: dailyDateKey)
+            return
+        }
         let update: ProgressStore.SinglePlayerRecordUpdate
         do {
             update = try ProgressStore.recordSinglePlayer(
@@ -738,7 +822,131 @@ struct SinglePlayerChallengePlayView: View {
         }
     }
 
-    private var resultOverlay: some View {
+    private func finishDaily(dateKey: String) {
+        focused = false
+        guard let dailyRecord else {
+            resultStatus = .saveFailed
+            return
+        }
+        do {
+            try ProgressStore.saveDailyProgress(
+                dailyRecord,
+                score: session.score,
+                marks: session.marks,
+                completed: true,
+                context: modelContext
+            )
+        } catch {
+            resultStatus = .saveFailed
+            return
+        }
+        guard dailyRecord.pendingSubmission else {
+            resultStatus = .zeroScore
+            return
+        }
+        // 일일 리더보드는 그날이 지나면 닫힌다. 자정을 넘겨 끝났다면 전송하지 않는다.
+        guard dateKey == DailyChallenge.dateKey(for: .now) else {
+            dailyRecord.pendingSubmission = false
+            try? modelContext.save()
+            resultStatus = .dailyClosed
+            return
+        }
+        guard gameCenter.isAuthenticated else {
+            resultStatus = .dailyWaitingForGameCenter
+            return
+        }
+        resultStatus = .submitting
+        Task {
+            if await gameCenter.submitSinglePlayer(score: dailyRecord.score, leaderboardID: leaderboardID) {
+                dailyRecord.pendingSubmission = false
+                try? modelContext.save()
+                resultStatus = .dailySubmitted
+            } else {
+                resultStatus = .dailySubmissionFailed
+            }
+        }
+    }
+
+    @ViewBuilder private var resultOverlay: some View {
+        if isDaily {
+            dailyResultView
+        } else {
+            singleResultOverlay
+        }
+    }
+
+    private var dailyResultView: some View {
+        let marks = session.marks
+        let todayKey = DailyChallenge.dateKey(for: .now)
+        let streak = DailyChallenge.currentStreak(
+            playedDateKeys: ProgressStore.playedDailyDateKeys(dailyRecords),
+            todayKey: todayKey
+        )
+        let questions = Array(session.questions.prefix(marks.count))
+        return ScrollView {
+            VStack(spacing: 18) {
+                Text(dailyTitle)
+                    .font(.headline)
+                    .foregroundStyle(SubwayTheme.muted)
+                Text(AppLocalization.format("score.points.format", session.score))
+                    .font(.largeTitle.bold().monospacedDigit())
+                    .foregroundStyle(SubwayTheme.ink)
+                DailyMarksRow(marks: marks, total: session.questionLimit ?? DailyChallenge.questionCount, size: 22)
+                if streak > 0 {
+                    Text(AppLocalization.format("daily.streak.format", streak))
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(SubwayTheme.ink)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(zip(questions.indices, questions)), id: \.0) { index, question in
+                        DailyChallengeResultRow(
+                            number: index + 1,
+                            question: question,
+                            mark: marks[index],
+                            lineColor: catalog.lineByID[question.lineID]?.color ?? playAccent.color
+                        )
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(SubwayTheme.stationSurface, in: RoundedRectangle(cornerRadius: SubwayTheme.controlCornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: SubwayTheme.controlCornerRadius, style: .continuous)
+                        .stroke(SubwayTheme.border, lineWidth: 1)
+                }
+                Text(resultStatus.message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 12) {
+                    ShareLink(item: DailyChallenge.shareText(
+                        dateKey: dailyDateKey ?? todayKey,
+                        regionName: region.name,
+                        marks: marks,
+                        score: session.score,
+                        streak: streak
+                    )) {
+                        Label(AppLocalization.text("daily.share"), systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(SubwayActionButtonStyle(color: playAccent.color, prominent: true))
+                    if gameCenter.isAuthenticated {
+                        Button(AppLocalization.text("daily.ranking"), systemImage: "list.number") {
+                            gameCenter.showLeaderboard(id: leaderboardID)
+                        }
+                        .buttonStyle(SubwayActionButtonStyle(color: playAccent.color, prominent: false))
+                    }
+                }
+                Button(AppLocalization.text("common.finish"), systemImage: "checkmark") { dismiss() }
+                    .buttonStyle(SubwayActionButtonStyle(color: SubwayTheme.ink, prominent: false))
+            }
+            .padding(.horizontal, AppLayout.pageHorizontal)
+            .padding(.vertical, AppLayout.pageVertical)
+        }
+        .scrollContentBackground(.hidden)
+        .background(SubwayTheme.background.ignoresSafeArea())
+    }
+
+    private var singleResultOverlay: some View {
         ZStack {
             Color.black.opacity(0.25).ignoresSafeArea()
             VStack(spacing: 18) {
@@ -786,6 +994,11 @@ enum SinglePlayerResultStatus: Equatable {
     case submitted
     case submissionFailed
     case saveFailed
+    case dailyWaitingForGameCenter
+    case dailySubmitted
+    case dailySubmissionFailed
+    /// 자정을 넘겨 끝나 그날 일일 리더보드가 이미 닫혔다.
+    case dailyClosed
 
     var message: String {
         switch self {
@@ -797,6 +1010,10 @@ enum SinglePlayerResultStatus: Equatable {
         case .submitted: AppLocalization.text("single.result.submitted")
         case .submissionFailed: AppLocalization.text("single.result.submissionFailed")
         case .saveFailed: AppLocalization.text("single.result.saveFailed")
+        case .dailyWaitingForGameCenter: AppLocalization.text("daily.result.waitingForGameCenter")
+        case .dailySubmitted: AppLocalization.text("daily.result.submitted")
+        case .dailySubmissionFailed: AppLocalization.text("daily.result.submissionFailed")
+        case .dailyClosed: AppLocalization.text("daily.result.closed")
         }
     }
 }

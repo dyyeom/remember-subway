@@ -153,11 +153,20 @@ final class SinglePlayerSession: ObservableObject {
     @Published private(set) var isPaused = false
 
     @Published private(set) var questions: [SinglePlayerQuestion]
+    /// 문제별 결과. 정해진 문제 수만 푸는 모드(오늘의 10역)에서만 쌓는다.
+    @Published private(set) var marks: [DailyChallengeMark] = []
     let pointsPerCorrectAnswer: Int
+    /// 정해진 문제 수만 하트 없이 끝까지 푸는 모드(오늘의 10역). nil이면 하트 3개로 계속 출제한다.
+    let questionLimit: Int?
 
-    init(questions: [SinglePlayerQuestion], pointsPerCorrectAnswer: Int = 100) {
+    init(questions: [SinglePlayerQuestion], pointsPerCorrectAnswer: Int = 100, questionLimit: Int? = nil) {
         self.questions = questions
         self.pointsPerCorrectAnswer = pointsPerCorrectAnswer
+        self.questionLimit = questionLimit.map { min($0, questions.count) }
+    }
+
+    private var hasPlayedAllLimitedQuestions: Bool {
+        questionLimit.map { marks.count >= $0 } ?? false
     }
 
     var current: SinglePlayerQuestion? { questions.isEmpty ? nil : questions[index % questions.count] }
@@ -181,6 +190,7 @@ final class SinglePlayerSession: ObservableObject {
         lives = 3
         score = 0
         index = 0
+        marks = []
         hintVisible = false
         isFinished = false
         isRevealingIncorrectAnswer = false
@@ -200,7 +210,13 @@ final class SinglePlayerSession: ObservableObject {
                 hintUsed: hintVisible,
                 remainingTime: remainingTime
             )
-            advanceQuestion()
+            if questionLimit != nil { marks.append(hintVisible ? .hinted : .correct) }
+            if hasPlayedAllLimitedQuestions {
+                hintVisible = false
+                isFinished = true
+            } else {
+                advanceQuestion()
+            }
             return .correct
         }
         return expireCurrentQuestion()
@@ -209,9 +225,23 @@ final class SinglePlayerSession: ObservableObject {
     @discardableResult
     func expireCurrentQuestion() -> SubmissionResult {
         guard !isFinished, !isRevealingIncorrectAnswer, !isPaused, current != nil else { return .ignored }
-        lives -= 1
+        if questionLimit != nil {
+            marks.append(.wrong)
+        } else {
+            lives -= 1
+        }
         isRevealingIncorrectAnswer = true
         return .incorrect
+    }
+
+    /// 정해진 문제 수 모드에서 중간에 그만두면 남은 문제를 모두 오답으로 채우고 끝낸다.
+    func finishRemainingAsWrong() {
+        guard let questionLimit, !isFinished else { return }
+        marks += Array(repeating: .wrong, count: max(0, questionLimit - marks.count))
+        isRevealingIncorrectAnswer = false
+        isPaused = false
+        hintVisible = false
+        isFinished = true
     }
 
     static func points(basePoints: Int, hintUsed: Bool, remainingTime: TimeInterval) -> Int {
@@ -224,7 +254,7 @@ final class SinglePlayerSession: ObservableObject {
     func continueAfterIncorrectAnswer() {
         guard isRevealingIncorrectAnswer else { return }
         isRevealingIncorrectAnswer = false
-        if lives == 0 {
+        if lives == 0 || hasPlayedAllLimitedQuestions {
             isFinished = true
         } else {
             advanceQuestion()

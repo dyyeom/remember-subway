@@ -27,7 +27,8 @@ enum AppModelContainer {
         AppSettingsRecord.self,
         PendingAchievementRecord.self,
         MultiplayerProfileRecord.self,
-        MultiplayerMatchRecord.self
+        MultiplayerMatchRecord.self,
+        DailyChallengeRecord.self
     ])
 
     private static let logger = Logger(subsystem: "com.evolvingark.remembersubway.app", category: "Storage")

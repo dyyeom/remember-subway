@@ -155,3 +155,47 @@ final class PendingAchievementRecord {
         self.updatedAt = updatedAt
     }
 }
+
+/// 오늘의 10역 지역별 하루 기록. 시작하는 순간 만들어 하루 한 번만 도전하게 하고,
+/// 문제를 풀 때마다 진행을 저장해 중간에 앱이 종료돼도 다음 실행 때 남은 문제를 오답으로 마무리한다.
+@Model
+final class DailyChallengeRecord {
+    /// "dateKey:regionID"
+    @Attribute(.unique) var key: String
+    /// 한국 시간 기준 "yyyy-MM-dd"
+    var dateKey: String
+    var regionID: String
+    var poolVersion: String
+    var score: Int
+    /// 문제별 결과 글자(`DailyChallengeMark.rawValue`)를 이어 붙인 문자열.
+    var results: String
+    var startedAt: Date
+    var completedAt: Date?
+    var pendingSubmission: Bool
+
+    init(
+        dateKey: String,
+        regionID: String,
+        poolVersion: String,
+        score: Int = 0,
+        results: String = "",
+        startedAt: Date = .now,
+        completedAt: Date? = nil,
+        pendingSubmission: Bool = false
+    ) {
+        self.key = Self.key(dateKey: dateKey, regionID: regionID)
+        self.dateKey = dateKey
+        self.regionID = regionID
+        self.poolVersion = poolVersion
+        self.score = score
+        self.results = results
+        self.startedAt = startedAt
+        self.completedAt = completedAt
+        self.pendingSubmission = pendingSubmission
+    }
+
+    static func key(dateKey: String, regionID: String) -> String { "\(dateKey):\(regionID)" }
+
+    var marks: [DailyChallengeMark] { DailyChallengeMark.marks(from: results) }
+    var isCompleted: Bool { completedAt != nil }
+}
