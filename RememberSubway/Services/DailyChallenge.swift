@@ -26,7 +26,7 @@ enum DailyChallengeMark: Character, Sendable {
 /// 오늘의 10역: 지역마다 하루(한국 시간 0시 기준) 모두가 같은 10문제를 한 번만 푼다.
 enum DailyChallenge {
     /// 1회차(#1) 날짜. 회차 번호는 이 날부터 지난 날 수 + 1이다.
-    static let epochDateKey = "2026-12-15"
+    static let epochDateKey = "2026-12-07"
     static let questionCount = 10
     /// 1~3번 문제는 가능한 한 환승역을 정답으로 고른다.
     static let transferQuestionCount = 3

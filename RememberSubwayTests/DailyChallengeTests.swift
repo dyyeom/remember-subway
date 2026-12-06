@@ -24,11 +24,11 @@ struct DailyChallengeTests {
     }
 
     @Test func roundNumberCountsFromEpoch() {
-        #expect(DailyChallenge.epochDateKey == "2026-12-15")
-        #expect(DailyChallenge.roundNumber(for: "2026-12-15") == 1)
-        #expect(DailyChallenge.roundNumber(for: "2026-12-16") == 2)
-        #expect(DailyChallenge.roundNumber(for: "2027-01-25") == 42)
-        #expect(DailyChallenge.roundNumber(for: "2026-12-14") == 0)
+        #expect(DailyChallenge.epochDateKey == "2026-12-07")
+        #expect(DailyChallenge.roundNumber(for: "2026-12-07") == 1)
+        #expect(DailyChallenge.roundNumber(for: "2026-12-08") == 2)
+        #expect(DailyChallenge.roundNumber(for: "2027-01-17") == 42)
+        #expect(DailyChallenge.roundNumber(for: "2026-12-06") == 0)
     }
 
     @Test func countdownFormatsHoursMinutesSeconds() {
@@ -118,7 +118,7 @@ struct DailyChallengeTests {
 
     @Test func shareTextMatchesFormat() {
         let marks: [DailyChallengeMark] = [.correct, .correct, .hinted, .wrong, .correct, .correct, .correct, .hinted, .correct, .correct]
-        let text = DailyChallenge.shareText(dateKey: "2027-01-25", regionName: "수도권", marks: marks, score: 870, streak: 5)
+        let text = DailyChallenge.shareText(dateKey: "2027-01-17", regionName: "수도권", marks: marks, score: 870, streak: 5)
         #expect(text == """
         사이역 오늘의 10역 #42 · 수도권
         🟩🟩🟨🟥🟩🟩🟩🟨🟩🟩

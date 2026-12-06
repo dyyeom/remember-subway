@@ -18,7 +18,7 @@ DEFAULT_DATA = Path(__file__).resolve().parents[1] / "RememberSubway/Resources/t
 PREFIX = "com.evolvingark.remembersubway.single"
 DAILY_PREFIX = "com.evolvingark.remembersubway.daily"
 # 앱의 DailyChallenge.epochDateKey(1회차)와 같은 날. 한국 시간 0시 = 전날 15:00 UTC.
-DAILY_EPOCH_KST = "2026-12-15"
+DAILY_EPOCH_KST = "2026-12-07"
 DAILY_REGION_NAMES_EN = {"capital": "Seoul Metro Area", "busan": "Busan", "daegu": "Daegu", "gwangju": "Gwangju", "daejeon": "Daejeon"}
 
 def b64(value: bytes) -> str:
