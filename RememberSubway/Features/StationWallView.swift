@@ -20,9 +20,7 @@ struct StationWallView: View {
                 .offset(x: offsetX, y: offsetY)
         }
         .clipped()
-        .overlay(alignment: .bottom) {
-            if showsPlatform { StationPlatformView() }
-        }
+        .overlay(alignment: .bottom) { if showsPlatform { StationPlatformView() } }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -77,10 +75,10 @@ private enum StationWallPattern {
     private static let rows = 4
     /// 타일마다 밝기를 조금씩 달리해 구운 타일처럼 보이게 한다. 글자가 읽히도록 차이는 아주 작게 둔다.
     private static let shades: [[CGFloat]] = [
-        [0.965, 0.978, 0.958, 0.972],
-        [0.974, 0.960, 0.970, 0.980],
-        [0.958, 0.972, 0.980, 0.963],
-        [0.976, 0.966, 0.960, 0.971]
+        [0.972, 0.978, 0.969, 0.975],
+        [0.976, 0.970, 0.974, 0.979],
+        [0.969, 0.975, 0.979, 0.971],
+        [0.977, 0.973, 0.970, 0.975]
     ]
 
     static let size = CGSize(width: tile.width * CGFloat(columns), height: tile.height * CGFloat(rows))
@@ -90,7 +88,8 @@ private enum StationWallPattern {
         format.scale = 3
         format.opaque = true
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor(red: 0.855, green: 0.882, blue: 0.898, alpha: 1).setFill()
+            // 벽 위에 글자가 바로 놓이므로 줄눈은 타일보다 살짝만 어둡게 한다.
+            UIColor(red: 0.918, green: 0.934, blue: 0.942, alpha: 1).setFill()
             context.fill(CGRect(origin: .zero, size: size))
             for row in 0..<rows {
                 let shift = row.isMultiple(of: 2) ? 0 : -tile.width / 2
@@ -106,7 +105,8 @@ private enum StationWallPattern {
                     UIColor(red: shade - 0.012, green: shade, blue: shade + 0.006, alpha: 1).setFill()
                     path.fill()
                     // 위쪽 모서리에 조명이 비친 윤기.
-                    UIColor.white.withAlphaComponent(0.85).setFill()
+                    // context.fill은 섞지 않고 덮어쓰므로, 반투명 색을 쓰면 회색 선이 된다.
+                    UIColor(white: 0.99, alpha: 1).setFill()
                     context.fill(CGRect(x: rect.minX + 1.5, y: rect.minY, width: rect.width - 3, height: 1))
                 }
             }
