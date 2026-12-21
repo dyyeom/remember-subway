@@ -57,19 +57,23 @@ final class AppSettingsRecord {
     var hapticsEnabled: Bool
     var multiplayerNickname: String = ""
     var didRemoveLegacyProgress: Bool = false
+    /// 1.4.0에서 추가. 기존 저장소는 기본값(켬)으로 채워진다.
+    var soundEffectsEnabled: Bool = true
 
     init(
         key: String = "settings",
         hasCompletedTutorial: Bool = false,
         hapticsEnabled: Bool = true,
         multiplayerNickname: String = "",
-        didRemoveLegacyProgress: Bool = false
+        didRemoveLegacyProgress: Bool = false,
+        soundEffectsEnabled: Bool = true
     ) {
         self.key = key
         self.hasCompletedTutorial = hasCompletedTutorial
         self.hapticsEnabled = hapticsEnabled
         self.multiplayerNickname = multiplayerNickname
         self.didRemoveLegacyProgress = didRemoveLegacyProgress
+        self.soundEffectsEnabled = soundEffectsEnabled
     }
 }
 

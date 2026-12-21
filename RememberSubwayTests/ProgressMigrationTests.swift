@@ -3,6 +3,25 @@ import SwiftData
 import Testing
 @testable import RememberSubway
 
+/// 효과음 설정이 없던 1.3.0까지의 설정 모델. 엔터티 이름은 지금 모델과 같다.
+private enum SettingsBeforeSoundEffects {
+    @Model
+    final class AppSettingsRecord {
+        @Attribute(.unique) var key: String
+        var hasCompletedTutorial: Bool
+        var hapticsEnabled: Bool
+        var multiplayerNickname: String = ""
+        var didRemoveLegacyProgress: Bool = false
+
+        init(hapticsEnabled: Bool, multiplayerNickname: String) {
+            key = "settings"
+            hasCompletedTutorial = true
+            self.hapticsEnabled = hapticsEnabled
+            self.multiplayerNickname = multiplayerNickname
+        }
+    }
+}
+
 @MainActor
 struct ProgressMigrationTests {
     @Test func legacyProgressIsRemovedOnceWithoutDeletingSinglePlayerRecords() throws {
@@ -150,6 +169,37 @@ struct ProgressMigrationTests {
         #expect(history.count == 20)
         #expect(profile.matches == 22)
         #expect(profile.wins == 22)
+    }
+
+    @Test func existingSettingsStoreOpensWithSoundEffectsOnByDefault() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "settings-migration-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "default.store")
+
+        do {
+            let oldSchema = Schema([
+                SegmentProgressRecord.self, SinglePlayerBestRecord.self, SettingsBeforeSoundEffects.AppSettingsRecord.self,
+                PendingAchievementRecord.self, MultiplayerProfileRecord.self, MultiplayerMatchRecord.self, DailyChallengeRecord.self
+            ])
+            let container = try ModelContainer(for: oldSchema, configurations: ModelConfiguration(schema: oldSchema, url: url))
+            container.mainContext.insert(SettingsBeforeSoundEffects.AppSettingsRecord(hapticsEnabled: false, multiplayerNickname: "막차"))
+            container.mainContext.insert(SinglePlayerBestRecord(poolVersion: "v1", scopeID: "region:capital", bestScore: 700))
+            try container.mainContext.save()
+        }
+
+        let storage = AppModelContainer.make(configuration: ModelConfiguration(schema: AppModelContainer.schema, url: url))
+        #expect(storage.isPersistent)
+        let context = storage.container.mainContext
+        let settings = try #require(context.fetch(FetchDescriptor<AppSettingsRecord>()).first)
+        #expect(settings.soundEffectsEnabled)
+        #expect(!settings.hapticsEnabled)
+        #expect(settings.multiplayerNickname == "막차")
+        #expect(try context.fetch(FetchDescriptor<SinglePlayerBestRecord>()).first?.bestScore == 700)
+
+        settings.soundEffectsEnabled = false
+        try context.save()
+        #expect(try ModelContext(storage.container).fetch(FetchDescriptor<AppSettingsRecord>()).first?.soundEffectsEnabled == false)
     }
 
     @Test func unavailablePersistentStoreFallsBackToInMemoryStore() throws {

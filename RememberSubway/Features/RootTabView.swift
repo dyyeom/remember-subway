@@ -197,7 +197,8 @@ struct SettingsView: View {
                     }
                 }
                 Section(AppLocalization.text("settings.game.section")) {
-                    Toggle(AppLocalization.text("settings.haptics"), isOn: hapticsBinding)
+                    Toggle(AppLocalization.text("settings.haptics"), isOn: settingBinding(\.hapticsEnabled))
+                    Toggle(AppLocalization.text("settings.soundEffects"), isOn: settingBinding(\.soundEffectsEnabled))
                     TextField(AppLocalization.text("settings.multiplayerNickname"), text: nicknameBinding)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -226,13 +227,14 @@ struct SettingsView: View {
         }
     }
 
-    private var hapticsBinding: Binding<Bool> {
+    /// 기본값이 켬인 설정 스위치.
+    private func settingBinding(_ keyPath: ReferenceWritableKeyPath<AppSettingsRecord, Bool>) -> Binding<Bool> {
         Binding(
-            get: { settings.first?.hapticsEnabled ?? true },
+            get: { settings.first?[keyPath: keyPath] ?? true },
             set: { value in
                 let record = settings.first ?? AppSettingsRecord()
                 if record.modelContext == nil { modelContext.insert(record) }
-                record.hapticsEnabled = value
+                record[keyPath: keyPath] = value
                 try? modelContext.save()
             }
         )

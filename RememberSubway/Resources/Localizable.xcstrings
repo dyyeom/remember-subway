@@ -152,6 +152,23 @@
         }
       }
     },
+    "accessibility.stationAnswer.format" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The answer is %@. Previous station %@, next station %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정답 %@. 이전 역 %@, 다음 역 %@."
+          }
+        }
+      }
+    },
     "accessibility.stationQuestion.concealed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -182,6 +199,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "이전 역 %@, 다음 역 %@. 이 역의 이름을 맞혀 보세요."
+          }
+        }
+      }
+    },
+    "accessibility.timeRemaining.format" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d seconds left"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "남은 시간 %d초"
           }
         }
       }
@@ -1296,6 +1330,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "정답 확인"
+          }
+        }
+      }
+    },
+    "game.correct" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correct!"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정답이에요!"
           }
         }
       }
@@ -3132,6 +3183,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "별도 수집 없음"
+          }
+        }
+      }
+    },
+    "settings.soundEffects" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound Effects"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "효과음"
           }
         }
       }
