@@ -172,7 +172,7 @@ struct MultiplayerContainerView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView().ignoresSafeArea() }
         // 방 만들기·찾기는 탭 바 바로 위에 고정해 작은 화면에서도 첫 화면에 보이게 한다.
         .subwayBottomActionBar { homeActions }
         .onScrollPhaseChange { _, phase in
@@ -275,7 +275,7 @@ struct MultiplayerContainerView: View {
             .padding(.vertical, AppLayout.pageVertical)
         }
         .scrollContentBackground(.hidden)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView().ignoresSafeArea() }
     }
 
     private var countdownValue: Int? {
@@ -429,7 +429,7 @@ private struct RoomBrowserView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView().ignoresSafeArea() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(AppLocalization.text("multiplayer.backHome"), systemImage: "chevron.backward", action: exit)
                 .buttonStyle(SubwayActionButtonStyle(prominent: false))
@@ -547,6 +547,7 @@ private struct MultiplayerPlayView: View {
                     )
                     .padding(.horizontal, AppLayout.pageHorizontal)
                     .slidesBetweenQuestions(id: coordinator.roundIndex, reduceMotion: reduceMotion)
+                    .background { StationWallStripe(color: line.color) }
                     .animation(slideAnimation, value: coordinator.roundIndex)
                     .padding(.top, keyboardPresented ? 8 : 28)
 
@@ -580,7 +581,7 @@ private struct MultiplayerPlayView: View {
         .safeAreaInset(edge: .bottom) { actionBar }
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView(showsPlatform: true).ignoresSafeArea() }
         .overlay { countdownOverlay }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: countdown == nil)
         .finalCountdownHaptics(
@@ -774,7 +775,7 @@ private struct MultiplayerResultView: View {
             .padding(24)
         }
         .scrollContentBackground(.hidden)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView().ignoresSafeArea() }
         // 폭죽은 불투명 배경에 가려지지 않도록 콘텐츠 위에 겹치되, 터치와 VoiceOver에는 관여하지 않는다.
         .overlay {
             if coordinator.localPlayer?.rank == 1 {

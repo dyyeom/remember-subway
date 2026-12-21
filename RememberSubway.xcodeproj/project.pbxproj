@@ -32,6 +32,7 @@
 		A10000000000000000000007 /* DailyChallengeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* DailyChallengeTests.swift */; };
 		A10000000000000000000008 /* SoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* SoundPlayer.swift */; };
 		A10000000000000000000009 /* TrainCountdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* TrainCountdownView.swift */; };
+		A1000000000000000000F009 /* StationWallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F019 /* StationWallView.swift */; };
 		A1000000000000000000000A /* arrival.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001A /* arrival.wav */; };
 		A1000000000000000000000B /* brake.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* brake.wav */; };
 		A1000000000000000000000C /* door.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001C /* door.wav */; };
@@ -80,6 +81,7 @@
 		A10000000000000000000017 /* DailyChallengeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyChallengeTests.swift; sourceTree = "<group>"; };
 		A10000000000000000000018 /* SoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundPlayer.swift; sourceTree = "<group>"; };
 		A10000000000000000000019 /* TrainCountdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainCountdownView.swift; sourceTree = "<group>"; };
+		A1000000000000000000F019 /* StationWallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationWallView.swift; sourceTree = "<group>"; };
 		A1000000000000000000001A /* arrival.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = arrival.wav; sourceTree = "<group>"; };
 		A1000000000000000000001B /* brake.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = brake.wav; sourceTree = "<group>"; };
 		A1000000000000000000001C /* door.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = door.wav; sourceTree = "<group>"; };
@@ -210,6 +212,7 @@
 				ECB6CD7BC4366C400BEC9137 /* StatsView.swift */,
 				7738C80114EE60D3694F3C05 /* SinglePlayerView.swift */,
 				A10000000000000000000019 /* TrainCountdownView.swift */,
+				A1000000000000000000F019 /* StationWallView.swift */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -340,6 +343,7 @@
 				951F94D6C2F798D0F4DBBE8C /* TransitModels.swift in Sources */,
 				ED8077749B53C14C73D5ADCF /* SinglePlayerView.swift in Sources */,
 				A10000000000000000000009 /* TrainCountdownView.swift in Sources */,
+				A1000000000000000000F009 /* StationWallView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

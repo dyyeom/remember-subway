@@ -81,7 +81,7 @@ struct SinglePlayerChallengeHomeView: View {
             .padding(.vertical, AppLayout.pageVertical)
         }
         .scrollContentBackground(.hidden)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView().ignoresSafeArea() }
         // 시작 버튼은 탭 바 바로 위에 고정해 작은 화면에서도 첫 화면에 보이게 한다.
         .subwayBottomActionBar { startButton }
         .navigationTitle(AppLocalization.text("tab.singlePlayer"))
@@ -323,6 +323,7 @@ struct SinglePlayerChallengePlayView: View {
                     )
                     .padding(.horizontal, AppLayout.pageHorizontal)
                     .slidesBetweenQuestions(id: signID, reduceMotion: reduceMotion)
+                    .background { StationWallStripe(color: line.color) }
                     .padding(.top, layout.signTop)
 
                     VStack(spacing: layout.promptSpacing) {
@@ -346,7 +347,7 @@ struct SinglePlayerChallengePlayView: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .accessibilityHidden(isPreparing || showStopConfirmation)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView(showsPlatform: true).ignoresSafeArea() }
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
         .navigationTitle(isDaily ? dailyTitle : AppLocalization.text("single.challenge"))
         .navigationBarTitleDisplayMode(.inline)
@@ -474,8 +475,7 @@ struct SinglePlayerChallengePlayView: View {
 
     private var preparationOverlay: some View {
         ZStack {
-            Rectangle()
-                .fill(SubwayTheme.background)
+            StationWallView(showsPlatform: true)
                 .overlay { Color.black.opacity(0.04) }
                 .ignoresSafeArea()
 
@@ -993,7 +993,7 @@ struct SinglePlayerChallengePlayView: View {
             .padding(.vertical, AppLayout.pageVertical)
         }
         .scrollContentBackground(.hidden)
-        .background(SubwayTheme.background.ignoresSafeArea())
+        .background { StationWallView().ignoresSafeArea() }
     }
 
     private var singleResultOverlay: some View {

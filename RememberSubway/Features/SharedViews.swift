@@ -25,6 +25,11 @@ enum SubwayTheme {
     static let danger = Color("SubwayDanger")
     /// '전체 노선'을 나타내는 강조색(딥 틸 #124A50). 이 색 위 글자는 흰색.
     static let allLines = Color("SubwayAllLines")
+    /// 승강장 벽 배경(`StationWallView`)의 걸레받이·바닥·점자블록.
+    static let wallBase = Color(red: 0.42, green: 0.46, blue: 0.50)
+    static let platformFloor = Color(red: 0.80, green: 0.82, blue: 0.84)
+    static let tactilePaving = Color(red: 0.96, green: 0.79, blue: 0.25)
+    static let tactileDot = Color(red: 0.86, green: 0.67, blue: 0.13)
 }
 
 /// 화면 전체 강조색. 선택한 노선(없으면 '전체 노선' 딥 틸)에서 한 번만 계산해 환경값으로 내려보낸다.
@@ -84,17 +89,16 @@ extension View {
                 .padding(.bottom, 10)
                 .frame(maxWidth: .infinity)
                 .background {
-                    // 위쪽 12pt는 배경색으로 부드럽게 이어 스크롤 내용이 뚝 잘려 보이지 않게 한다.
-                    SubwayTheme.background
-                        .overlay(alignment: .top) {
-                            LinearGradient(
-                                colors: [SubwayTheme.background.opacity(0), SubwayTheme.background],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: 12)
-                            .offset(y: -12)
+                    // 뒤의 벽과 이어지는 타일을 깔고, 위쪽 12pt는 서서히 나타나게 해 스크롤 내용이 뚝 잘려 보이지 않게 한다.
+                    StationWallView()
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 12)
+                                Color.black
+                            }
                         }
+                        .padding(.top, -12)
                 }
         }
     }
