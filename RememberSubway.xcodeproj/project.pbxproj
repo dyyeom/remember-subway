@@ -507,7 +507,7 @@
 				CODE_SIGN_ENTITLEMENTS = RememberSubway/RememberSubway.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEVELOPMENT_TEAM = GW3G2WPCXT;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = RememberSubway/Info.plist;
@@ -515,7 +515,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.evolvingark.remembersubway.app;
 				PRODUCT_MODULE_NAME = RememberSubway;
 				PRODUCT_NAME = RememberSubway;
@@ -550,7 +550,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = RememberSubway/RememberSubway.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEVELOPMENT_TEAM = GW3G2WPCXT;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = RememberSubway/Info.plist;
@@ -558,7 +558,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.evolvingark.remembersubway.app;
 				PRODUCT_MODULE_NAME = RememberSubway;
 				PRODUCT_NAME = RememberSubway;
