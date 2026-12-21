@@ -3391,23 +3391,6 @@
         }
       }
     },
-    "single.challengeTitle.format" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Challenge"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 도전"
-          }
-        }
-      }
-    },
     "single.home.title" : {
       "extractionState" : "stale",
       "localizations" : {

@@ -283,14 +283,6 @@ struct SinglePlayerChallengePlayView: View {
                         // 회차·지역은 내비게이션 제목에 있으므로 여기서는 결과 칸만 보여 준다.
                         DailyMarksRow(marks: session.marks, total: session.questionLimit ?? DailyChallenge.questionCount)
                             .padding(.top, layout.contextTop)
-                    } else {
-                        Text(AppLocalization.format(
-                            "single.challengeTitle.format",
-                            challengeLine?.name ?? AppLocalization.format("single.regionAll.format", region.name)
-                        ))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, layout.contextTop)
                     }
 
                     HStack(spacing: 12) {
@@ -310,9 +302,11 @@ struct SinglePlayerChallengePlayView: View {
                             updateInterval: Self.tickInterval
                         )
                         .slidesBetweenQuestions(id: signID, reduceMotion: reduceMotion)
+                        // 초 표시의 가운데를 열차가 아니라 선로 높이에 맞춘다.
+                        .alignmentGuide(VerticalAlignment.center) { _ in TrainCountdownView.railCenterY }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, keyboardPresented ? 6 : 12)
+                    .padding(.top, isDaily ? (keyboardPresented ? 6 : 12) : layout.contextTop)
 
                     NeighborStationSignView(
                         previous: question.previous,

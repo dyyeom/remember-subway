@@ -15,6 +15,9 @@ struct TrainCountdownView: View {
     let updateInterval: TimeInterval
 
     private static let trainSize = CGSize(width: 34, height: 16)
+    private static let height: CGFloat = 28
+    /// 뷰 위쪽에서 선로 가운데까지의 거리. 옆에 놓는 글자를 선로와 맞출 때 쓴다.
+    static let railCenterY: CGFloat = height - 5
 
     /// 남은 시간에 해당하는 선로 위 위치(0 = 이전 역, 1 = 다음 역).
     static func progress(remaining: TimeInterval, duration: TimeInterval) -> Double {
@@ -30,7 +33,7 @@ struct TrainCountdownView: View {
         GeometryReader { proxy in
             let inset = Self.trainSize.width / 2
             let track = max(0, proxy.size.width - inset * 2)
-            let railY = proxy.size.height - 5
+            let railY = Self.railCenterY
 
             ZStack(alignment: .topLeading) {
                 Capsule()
@@ -56,7 +59,7 @@ struct TrainCountdownView: View {
             }
             .animation(reduceMotion ? nil : .linear(duration: updateInterval), value: progress)
         }
-        .frame(height: 28)
+        .frame(height: Self.height)
         .accessibilityHidden(true)
     }
 
