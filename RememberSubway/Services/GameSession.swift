@@ -136,12 +136,71 @@ struct QuestionCountdown: Equatable {
     }
 }
 
+/// 싱글플레이 한 문제의 진행 단계와 그 단계의 시계. 15초는 `asking`에서만 흐르고,
+/// 정답 공개와 표지판 전환은 각자의 시계를 써서 연출이 플레이어의 시간을 쓰지 않는다.
+struct QuestionStage: Equatable {
+    enum Phase: Equatable {
+        /// 입력을 받는 중
+        case asking
+        /// 정답 도장이 찍힌 표지판을 잠깐 보여 주는 중
+        case correctReveal
+        /// 오답·시간 초과로 정답을 공개하는 중
+        case incorrectReveal
+        /// 다음 문제 표지판이 들어오는 중
+        case sliding
+
+        /// Reduce Motion에서는 미끄러지는 시간 없이, 그만큼 정답을 더 보여 주고 바로 바꾼다.
+        func duration(reduceMotion: Bool = false) -> TimeInterval {
+            switch self {
+            case .asking: SinglePlayerSession.roundDuration
+            case .correctReveal: reduceMotion ? 0.42 : 0.18
+            case .incorrectReveal: 1.5
+            case .sliding: reduceMotion ? 0 : 0.24
+            }
+        }
+    }
+
+    /// 키보드가 올라와 배치가 자리 잡는 시간. 이만큼 먼저 키보드를 올려 표지판이 움직이는 동안 배치가 흔들리지 않게 한다.
+    static let keyboardLead: TimeInterval = 0.35
+
+    private(set) var phase = Phase.asking
+    private var clock = QuestionCountdown(duration: SinglePlayerSession.roundDuration)
+    /// 정답 공개 중에 멈춰 보여 줄, 제출 순간의 남은 시간.
+    private var submittedTime = SinglePlayerSession.roundDuration
+
+    /// 답안 제출과 힌트를 받을 수 있는지.
+    var acceptsAnswer: Bool { phase == .asking && !clock.isPaused }
+
+    mutating func enter(_ phase: Phase, at now: Date, reduceMotion: Bool = false) {
+        submittedTime = phase == .sliding ? SinglePlayerSession.roundDuration : timeRemaining(at: now)
+        self.phase = phase
+        clock = QuestionCountdown(duration: phase.duration(reduceMotion: reduceMotion))
+        clock.start(at: now)
+    }
+
+    /// 화면에 보여 줄 문제의 남은 시간. 공개 중에는 제출 순간에, 전환 중에는 새 문제의 제한 시간에 멈춰 있다.
+    func timeRemaining(at now: Date) -> TimeInterval {
+        phase == .asking ? clock.remaining(at: now) : submittedTime
+    }
+
+    /// 현재 단계가 끝날 때까지 남은 시간.
+    func phaseRemaining(at now: Date) -> TimeInterval { clock.remaining(at: now) }
+
+    mutating func pause(at now: Date) { clock.pause(at: now) }
+
+    /// 멈춘 단계를 이어 간다. 정답 공개 중이었다면 키보드가 다시 올라올 시간을 두고 이어 간다.
+    mutating func resume(at now: Date) {
+        let isRevealing = phase == .correctReveal || phase == .incorrectReveal
+        clock.resume(at: isRevealing ? now.addingTimeInterval(Self.keyboardLead) : now)
+    }
+}
+
 @MainActor
 final class SinglePlayerSession: ObservableObject {
     enum SubmissionResult: Equatable { case correct, incorrect, ignored }
 
-    static let roundDuration: TimeInterval = 15
-    static let fullScoreRemainingTime: TimeInterval = 10
+    nonisolated static let roundDuration: TimeInterval = 15
+    nonisolated static let fullScoreRemainingTime: TimeInterval = 10
 
     @Published private(set) var lives = 3
     @Published private(set) var score = 0
@@ -163,6 +222,11 @@ final class SinglePlayerSession: ObservableObject {
         self.questions = questions
         self.pointsPerCorrectAnswer = pointsPerCorrectAnswer
         self.questionLimit = questionLimit.map { min($0, questions.count) }
+    }
+
+    /// 지금 공개한 오답이 마지막이라 공개가 끝나면 결과 화면으로 넘어가는지.
+    var finishesAfterReveal: Bool {
+        isRevealingIncorrectAnswer && (lives == 0 || hasPlayedAllLimitedQuestions)
     }
 
     private var hasPlayedAllLimitedQuestions: Bool {
@@ -253,8 +317,9 @@ final class SinglePlayerSession: ObservableObject {
 
     func continueAfterIncorrectAnswer() {
         guard isRevealingIncorrectAnswer else { return }
+        let finishes = finishesAfterReveal
         isRevealingIncorrectAnswer = false
-        if lives == 0 || hasPlayedAllLimitedQuestions {
+        if finishes {
             isFinished = true
         } else {
             advanceQuestion()

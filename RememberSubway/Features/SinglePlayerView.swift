@@ -192,15 +192,17 @@ struct SinglePlayerChallengePlayView: View {
     @State private var isPreparing = true
     @State private var isStarting = false
     @State private var preparationCountdown = 3
-    @State private var revealTask: Task<Void, Never>?
-    @State private var timerTask: Task<Void, Never>?
+    /// 문제 시간, 정답 공개, 표지판 전환을 차례로 진행하는 작업.
+    @State private var stageTask: Task<Void, Never>?
     @State private var preparationTask: Task<Void, Never>?
     @State private var timeRemaining = SinglePlayerSession.roundDuration
-    @State private var countdown = QuestionCountdown(duration: SinglePlayerSession.roundDuration)
+    @State private var stage = QuestionStage()
+    /// 표지판에 보이는 문제. 정답이면 세션이 먼저 다음 문제로 넘어가므로 전환이 시작될 때까지 직전 문제를 붙들어 둔다.
+    @State private var displayedQuestion: SinglePlayerQuestion?
+    /// 문제가 바뀔 때마다 늘어나는 표지판 번호.
+    @State private var signID = 0
     @State private var showStopConfirmation = false
-    /// 정답 공개 중 일시정지되면 다음 문제 이동을 재개 시점까지 미룬다.
-    @State private var revealPendingAfterPause = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
     let poolVersion: String
     let catalog: TransitCatalog
     let region: Region
@@ -256,7 +258,7 @@ struct SinglePlayerChallengePlayView: View {
 
     var body: some View {
         ScrollView {
-            if let question = session.current, let line = currentLine {
+            if let question = displayedQuestion ?? session.current, let line = currentLine {
                 VStack(spacing: 0) {
                     HStack {
                         LineIdentityLabel(line: line)
@@ -266,10 +268,10 @@ struct SinglePlayerChallengePlayView: View {
                             .foregroundStyle(SubwayTheme.ink)
                         Spacer()
                         if let limit = session.questionLimit {
-                            Text(AppLocalization.format("daily.progress.format", min(session.index + 1, limit), limit))
+                            Text(AppLocalization.format("daily.progress.format", min(questionNumber, limit), limit))
                                 .font(.headline.monospacedDigit())
                                 .foregroundStyle(SubwayTheme.ink)
-                                .accessibilityLabel(AppLocalization.format("daily.progress.accessibility.format", min(session.index + 1, limit), limit))
+                                .accessibilityLabel(AppLocalization.format("daily.progress.accessibility.format", min(questionNumber, limit), limit))
                         } else {
                             LivesView(lives: session.lives)
                         }
@@ -292,31 +294,36 @@ struct SinglePlayerChallengePlayView: View {
                     }
 
                     HStack(spacing: 12) {
-                        Label(
-                            AppLocalization.format("time.secondsPrecise.format", timeRemaining),
-                            systemImage: "timer"
+                        CountdownSecondsLabel(
+                            text: AppLocalization.format("time.secondsPrecise.format", timeRemaining),
+                            widestText: AppLocalization.format("time.secondsPrecise.format", SinglePlayerSession.roundDuration),
+                            remaining: timeRemaining
                         )
-                        .font(.headline.monospacedDigit())
                         .foregroundStyle(timeRemaining <= 5 ? SubwayTheme.danger : SubwayTheme.ink)
 
-                        ProgressView(
-                            value: timeRemaining,
-                            total: SinglePlayerSession.roundDuration
+                        TrainCountdownView(
+                            remaining: timeRemaining,
+                            duration: SinglePlayerSession.roundDuration,
+                            color: timeRemaining <= 5 ? SubwayTheme.danger : line.color,
+                            detail: timeRemaining <= 5 ? .white : line.colorForeground,
+                            tickRemaining: SinglePlayerSession.fullScoreRemainingTime,
+                            updateInterval: Self.tickInterval
                         )
-                        .tint(timeRemaining <= 5 ? SubwayTheme.danger : line.color)
+                        .slidesBetweenQuestions(id: signID, reduceMotion: reduceMotion)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, keyboardPresented ? 6 : 12)
-                    .accessibilityElement(children: .combine)
 
                     NeighborStationSignView(
                         previous: question.previous,
                         next: question.next,
                         line: line,
-                        compact: keyboardPresented
+                        compact: keyboardPresented,
+                        center: signCenter(for: question)
                     )
-                    .padding(.top, layout.signTop)
                     .padding(.horizontal, AppLayout.pageHorizontal)
+                    .slidesBetweenQuestions(id: signID, reduceMotion: reduceMotion)
+                    .padding(.top, layout.signTop)
 
                     VStack(spacing: layout.promptSpacing) {
                         promptFeedbackView
@@ -384,9 +391,13 @@ struct SinglePlayerChallengePlayView: View {
             guard let dailyRecord, !session.isFinished else { return }
             try? ProgressStore.saveDailyProgress(dailyRecord, score: session.score, marks: marks, completed: false, context: modelContext)
         }
+        .finalCountdownHaptics(
+            remaining: timeRemaining,
+            isActive: stage.acceptsAnswer && !isPreparing && (settings.first?.hapticsEnabled ?? true)
+        )
+        .task { if isSoundEnabled { await SoundPlayer.shared.preload() } }
         .onDisappear {
-            revealTask?.cancel()
-            timerTask?.cancel()
+            stageTask?.cancel()
             preparationTask?.cancel()
         }
         .overlay {
@@ -400,8 +411,25 @@ struct SinglePlayerChallengePlayView: View {
         }
     }
 
+    private static let tickInterval: TimeInterval = 0.05
+
+    private var isSoundEnabled: Bool { settings.first?.soundEffectsEnabled ?? true }
+
+    /// 표지판에 보이는 문제 번호. 정답 도장이 찍힌 동안 세션은 이미 다음 문제에 가 있다.
+    private var questionNumber: Int {
+        stage.phase == .correctReveal ? session.index : session.index + 1
+    }
+
+    private func signCenter(for question: SinglePlayerQuestion) -> NeighborStationSignView.Center {
+        switch stage.phase {
+        case .correctReveal: .answer(question.target.name, isCorrect: true)
+        case .incorrectReveal: .answer(question.target.name, isCorrect: false)
+        case .asking, .sliding: .question
+        }
+    }
+
     private var currentLine: Line? {
-        session.current.flatMap { catalog.lineByID[$0.lineID] }
+        (displayedQuestion ?? session.current).flatMap { catalog.lineByID[$0.lineID] }
     }
 
     /// 현재 문제 노선 색. 문제가 없을 때는 도전 노선(전체 노선이면 딥 틸)으로 대신한다.
@@ -414,8 +442,14 @@ struct SinglePlayerChallengePlayView: View {
     }
 
     private var answerField: some View {
-        TextField(AppLocalization.text("game.answer.placeholder"), text: $answer)
-            .font(.title3)
+        AnswerTextField(
+            text: $answer,
+            isFocused: $focused,
+            placeholder: AppLocalization.text("game.answer.placeholder"),
+            tint: playAccent.emphasis,
+            isEnabled: (!session.isRevealingIncorrectAnswer || focused) && !session.isPaused,
+            onSubmit: submit
+        )
             .padding(.horizontal, 20)
             .frame(minHeight: 72)
             .background(SubwayTheme.stationSurface, in: RoundedRectangle(cornerRadius: SubwayTheme.controlCornerRadius, style: .continuous))
@@ -423,13 +457,6 @@ struct SinglePlayerChallengePlayView: View {
                 RoundedRectangle(cornerRadius: SubwayTheme.controlCornerRadius, style: .continuous)
                     .stroke(focused ? playAccent.color : SubwayTheme.border, lineWidth: focused ? 2 : 1)
             }
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .focused($focused)
-            .disabled(session.isRevealingIncorrectAnswer || session.isPaused)
-            .submitLabel(.next)
-            .onSubmit(submit)
-            .accessibilityLabel(AppLocalization.text("game.answer.placeholder"))
     }
 
     private var actionBar: some View {
@@ -438,8 +465,9 @@ struct SinglePlayerChallengePlayView: View {
             hintTitle: AppLocalization.text("game.initialHint"),
             hintText: session.hintVisible ? session.hint : nil,
             hintDisabled: session.hintVisible || session.isFinished || session.isRevealingIncorrectAnswer || session.isPaused,
-            confirmDisabled: AnswerMatcher.normalize(answer).isEmpty || session.isFinished || session.isRevealingIncorrectAnswer || session.isPaused,
-            onHint: { session.useHint() },
+            confirmDisabled: AnswerMatcher.normalize(answer).isEmpty || session.isFinished || !stage.acceptsAnswer,
+            // 전환은 아주 짧으므로 힌트 버튼을 흐리게 깜빡이지 않고 누름만 무시한다.
+            onHint: { if stage.acceptsAnswer { session.useHint() } },
             onConfirm: submit
         )
     }
@@ -558,10 +586,10 @@ struct SinglePlayerChallengePlayView: View {
     private func presentStopConfirmation() {
         guard !isPreparing, !session.isFinished, !showStopConfirmation else { return }
         focused = false
-        // 확인 팝업이 떠 있는 동안 남은 시간을 보존한 채 타이머를 멈춘다.
-        timerTask?.cancel()
-        countdown.pause(at: Date())
-        timeRemaining = countdown.remaining(at: Date())
+        // 확인 팝업이 떠 있는 동안 문제 시간이든 표지판 전환이든 남은 시간을 보존한 채 멈춘다.
+        stageTask?.cancel()
+        stage.pause(at: Date())
+        timeRemaining = stage.timeRemaining(at: Date())
         session.pause()
         showStopConfirmation = true
     }
@@ -569,14 +597,8 @@ struct SinglePlayerChallengePlayView: View {
     private func resumeChallenge() {
         showStopConfirmation = false
         session.resume()
-        if revealPendingAfterPause {
-            revealPendingAfterPause = false
-            continueAfterReveal()
-            return
-        }
-        guard !session.isRevealingIncorrectAnswer else { return }
-        countdown.resume(at: Date())
-        runQuestionTimer()
+        stage.resume(at: Date())
+        runStage()
         restoreAnswerFocus()
     }
 
@@ -588,8 +610,7 @@ struct SinglePlayerChallengePlayView: View {
     }
 
     private func stopChallenge() {
-        revealTask?.cancel()
-        timerTask?.cancel()
+        stageTask?.cancel()
         preparationTask?.cancel()
         showStopConfirmation = false
         guard isDaily else {
@@ -597,7 +618,6 @@ struct SinglePlayerChallengePlayView: View {
             return
         }
         // 오늘의 10역은 연습 재도전이 없으므로 남은 문제를 오답으로 채워 기록을 마감하고 결과를 보여 준다.
-        revealPendingAfterPause = false
         feedback = ""
         answer = ""
         session.finishRemainingAsWrong()
@@ -636,7 +656,8 @@ struct SinglePlayerChallengePlayView: View {
             isPreparing = false
             isStarting = false
             preparationTask = nil
-            startQuestionTimer()
+            playSound(.door)
+            startFirstQuestion()
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             focused = true
@@ -644,27 +665,38 @@ struct SinglePlayerChallengePlayView: View {
     }
 
     private func submit() {
+        // 전환 중 제출은 무시하되 입력한 글자와 키보드는 그대로 둔다.
+        guard stage.acceptsAnswer else {
+            restoreAnswerFocus()
+            return
+        }
         let submittedQuestion = session.current
         let submittedLine = submittedQuestion.flatMap { catalog.lineByID[$0.lineID] }
         let result = session.submit(answer, remainingTime: timeRemaining)
         guard result != .ignored else { return }
-        timerTask?.cancel()
         switch result {
         case .correct:
-            feedback = AppLocalization.format(
-                "game.correct.format",
-                submittedQuestion?.target.name ?? AppLocalization.text("station.nameFallback")
-            )
+            // 역 이름은 표지판에 찍히므로 문구에는 넣지 않는다. 다음 문제와 직전 정답이 함께 보이지 않는다.
+            feedback = AppLocalization.text("game.correct")
             feedbackKind = .correct
             feedbackColor = submittedLine?.color ?? playAccent.color
             answer = ""
             impact(.success)
-            startQuestionTimer()
+            playSound(.arrival)
+            UIAccessibility.post(notification: .announcement, argument: AppLocalization.format(
+                "game.correct.format",
+                submittedQuestion?.target.name ?? AppLocalization.text("station.nameFallback")
+            ))
+            if session.isFinished {
+                stageTask?.cancel()
+            } else {
+                stage.enter(.correctReveal, at: Date(), reduceMotion: reduceMotion)
+            }
         case .incorrect:
             revealIncorrectAnswer(submittedQuestion, timedOut: false)
+            UIAccessibility.post(notification: .announcement, argument: feedback)
         case .ignored: break
         }
-        UIAccessibility.post(notification: .announcement, argument: feedback)
         if !session.isRevealingIncorrectAnswer { restoreAnswerFocus() }
     }
 
@@ -683,7 +715,7 @@ struct SinglePlayerChallengePlayView: View {
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.82).combined(with: .opacity))
             }
         }
-        .frame(minHeight: feedbackKind == .correct ? 56 : 30)
+        .frame(minHeight: 30)
         .animation(reduceMotion ? nil : .spring(duration: 0.34, bounce: 0.28), value: feedback)
     }
 
@@ -692,6 +724,11 @@ struct SinglePlayerChallengePlayView: View {
         let generator = UINotificationFeedbackGenerator()
         generator.prepare()
         generator.notificationOccurred(type)
+    }
+
+    private func playSound(_ effect: SoundEffect) {
+        guard isSoundEnabled else { return }
+        SoundPlayer.shared.play(effect)
     }
 
     private func restoreAnswerFocus() {
@@ -713,27 +750,51 @@ struct SinglePlayerChallengePlayView: View {
         }
     }
 
-    private func startQuestionTimer() {
-        timerTask?.cancel()
-        guard session.current != nil, !session.isFinished, !session.isRevealingIncorrectAnswer else { return }
-        timeRemaining = SinglePlayerSession.roundDuration
-        countdown.start(at: Date())
-        runQuestionTimer()
+    private func startFirstQuestion() {
+        displayedQuestion = session.current
+        signID += 1
+        stage.enter(.asking, at: Date())
+        runStage()
     }
 
-    private func runQuestionTimer() {
-        timerTask?.cancel()
-        guard !session.isPaused else { return }
-        timerTask = Task { @MainActor in
-            while !Task.isCancelled {
-                timeRemaining = countdown.remaining(at: Date())
-                if timeRemaining <= 0 {
-                    timeRemaining = 0
-                    timeExpired()
-                    return
+    /// 현재 단계의 시계를 따라가다가 끝나면 다음 단계로 넘긴다. 일시정지하면 작업을 취소하고 재개할 때 다시 부른다.
+    private func runStage() {
+        stageTask?.cancel()
+        guard session.current != nil, !session.isFinished, !session.isPaused else { return }
+        stageTask = Task { @MainActor in
+            while !Task.isCancelled, !session.isFinished {
+                let now = Date()
+                timeRemaining = stage.timeRemaining(at: now)
+                let phaseRemaining = stage.phaseRemaining(at: now)
+                if stage.phase == .incorrectReveal, phaseRemaining <= QuestionStage.keyboardLead, !session.finishesAfterReveal {
+                    focused = true
                 }
-                try? await Task.sleep(for: .milliseconds(50))
+                if phaseRemaining <= 0 {
+                    completePhase()
+                } else {
+                    try? await Task.sleep(for: .seconds(min(Self.tickInterval, phaseRemaining)))
+                }
             }
+        }
+    }
+
+    private func completePhase() {
+        switch stage.phase {
+        case .asking:
+            timeExpired()
+        case .correctReveal:
+            slideToNextQuestion()
+        case .incorrectReveal:
+            session.continueAfterIncorrectAnswer()
+            if session.isFinished {
+                feedback = ""
+            } else {
+                slideToNextQuestion()
+            }
+        case .sliding:
+            feedback = ""
+            feedbackKind = .neutral
+            stage.enter(.asking, at: Date())
         }
     }
 
@@ -745,7 +806,6 @@ struct SinglePlayerChallengePlayView: View {
     }
 
     private func revealIncorrectAnswer(_ question: SinglePlayerQuestion?, timedOut: Bool) {
-        timerTask?.cancel()
         let targetName = question?.target.name ?? AppLocalization.text("station.nameFallback")
         feedback = timedOut
             ? AppLocalization.format("game.timeoutReveal.format", targetName)
@@ -755,25 +815,19 @@ struct SinglePlayerChallengePlayView: View {
         answer = ""
         focused = false
         impact(.error)
-        revealTask?.cancel()
-        revealTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(1_500))
-            guard !Task.isCancelled else { return }
-            guard !session.isPaused else {
-                revealPendingAfterPause = true
-                return
-            }
-            continueAfterReveal()
-        }
+        playSound(.brake)
+        stage.enter(.incorrectReveal, at: Date())
     }
 
-    private func continueAfterReveal() {
-        session.continueAfterIncorrectAnswer()
-        feedback = ""
-        if !session.isFinished {
-            startQuestionTimer()
-            restoreAnswerFocus()
+    /// 다음 문제의 표지판을 들여보낸다. 문제 시간은 전환이 끝난 뒤에 흐르기 시작한다.
+    private func slideToNextQuestion() {
+        if feedbackKind == .incorrect { feedback = "" }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: QuestionStage.Phase.sliding.duration())) {
+            stage.enter(.sliding, at: Date(), reduceMotion: reduceMotion)
+            displayedQuestion = session.current
+            signID += 1
         }
+        restoreAnswerFocus()
     }
 
     private func finish() {
@@ -967,16 +1021,14 @@ struct SinglePlayerChallengePlayView: View {
     }
 
     private func restart() {
-        revealTask?.cancel()
-        timerTask?.cancel()
-        revealPendingAfterPause = false
         didRecord = false
         resultStatus = .saving
         answer = ""
         feedback = ""
         feedbackKind = .neutral
         session.restart()
-        startQuestionTimer()
+        playSound(.door)
+        startFirstQuestion()
         restoreAnswerFocus()
     }
 }

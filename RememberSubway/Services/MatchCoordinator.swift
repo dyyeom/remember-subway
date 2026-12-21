@@ -29,6 +29,8 @@ final class MatchCoordinator: ObservableObject {
     @Published private(set) var localAnswerLocked = false
     @Published private(set) var feedback = ""
     @Published private(set) var feedbackIsCorrect = false
+    /// 내 답안이 채점될 때마다 늘어난다. 같은 오답 문구가 이어져도 화면이 효과음을 낼 수 있게 한다.
+    @Published private(set) var localAnswerResultCount = 0
     @Published private(set) var revealedAnswer = ""
     @Published private(set) var rematchRequested = false
 
@@ -266,6 +268,7 @@ final class MatchCoordinator: ObservableObject {
                 : AppLocalization.text("game.incorrectTryAgain")
             feedbackIsCorrect = result.isCorrect
             localAnswerLocked = result.isLocked
+            localAnswerResultCount += 1
         case .roundResult(let result): receiveRoundResult(result)
         case .matchResult(let result): receiveMatchResult(result)
         case .matchCancelled(let reason): cancelMatch(reason: reason)
@@ -458,6 +461,7 @@ final class MatchCoordinator: ObservableObject {
                 : AppLocalization.text("game.incorrectTryAgain")
             feedbackIsCorrect = result.isCorrect
             localAnswerLocked = result.isLocked
+            localAnswerResultCount += 1
         } else if let connectionID {
             send(.answerResult(result), to: connectionID)
         }

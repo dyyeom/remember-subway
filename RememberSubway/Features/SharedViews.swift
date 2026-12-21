@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum AppLayout {
     static let pageHorizontal: CGFloat = 24
@@ -390,13 +391,44 @@ struct LineIdentityLabel: View {
     }
 }
 
+extension View {
+    /// 문제가 바뀌면(`id`) 지금 것은 왼쪽으로 나가고 다음 것이 오른쪽에서 들어온다.
+    /// 화면 밖으로 나간 부분은 좌우만 잘라 내고, Reduce Motion이면 움직임 없이 바로 바꾼다.
+    func slidesBetweenQuestions(id: Int, reduceMotion: Bool) -> some View {
+        ZStack {
+            self
+                // 표지판·열차 안쪽의 움직임이 바깥의 전환·키보드 배치 움직임과 따로 놀지 않게 묶는다.
+                .geometryGroup()
+                .id(id)
+                .transition(reduceMotion ? .identity : .asymmetric(
+                    insertion: .move(edge: .trailing),
+                    removal: .move(edge: .leading)
+                ))
+        }
+        .frame(maxWidth: .infinity)
+        // 표지판 테두리는 레이아웃 높이보다 조금 튀어나오므로 위아래로 여유를 두고 자른다.
+        .padding(.vertical, 6)
+        .clipped()
+        .padding(.vertical, -6)
+        .geometryGroup()
+    }
+}
+
 struct NeighborStationSignView: View {
+    /// 가운데 패널에 보여 줄 내용.
+    enum Center: Equatable {
+        case question
+        case answer(String, isCorrect: Bool)
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let previous: Station?
     let next: Station?
     let line: Line
     var compact = false
     /// 카운트다운 중처럼 문제를 아직 공개하면 안 될 때 이전·다음 역 이름을 자리 표시로 가린다.
     var concealed = false
+    var center = Center.question
 
     var body: some View {
         let centerWidth: CGFloat = 204
@@ -435,23 +467,37 @@ struct NeighborStationSignView: View {
 
     private var accessibilityText: String {
         guard !concealed else { return AppLocalization.text("accessibility.stationQuestion.concealed") }
-        return AppLocalization.format(
-            "accessibility.stationQuestion.format",
-            previous?.name ?? AppLocalization.text("station.previous.none"),
-            next?.name ?? AppLocalization.text("station.next.none")
-        )
+        let previousName = previous?.name ?? AppLocalization.text("station.previous.none")
+        let nextName = next?.name ?? AppLocalization.text("station.next.none")
+        return switch center {
+        case .question:
+            AppLocalization.format("accessibility.stationQuestion.format", previousName, nextName)
+        case .answer(let name, _):
+            AppLocalization.format("accessibility.stationAnswer.format", name, previousName, nextName)
+        }
     }
 
     private var currentPanel: some View {
-        Circle()
-            .fill(line.color)
-            .frame(width: 42, height: 42)
-            .overlay {
-                Text("?")
-                    .font(.system(size: 25, weight: .bold, design: .rounded))
-                    .foregroundStyle(line.colorForeground)
+        ZStack {
+            switch center {
+            case .question:
+                Circle()
+                    .fill(line.color)
+                    .frame(width: 42, height: 42)
+                    .overlay {
+                        Text("?")
+                            .font(.system(size: 25, weight: .bold, design: .rounded))
+                            .foregroundStyle(line.colorForeground)
+                    }
+                    .transition(.identity)
+            case .answer(let name, let isCorrect):
+                answerName(name)
+                    .foregroundStyle(isCorrect ? SubwayAccent(line: line).emphasis : SubwayTheme.danger)
+                    .transition(reduceMotion ? .identity : .asymmetric(insertion: .scale(scale: 0.8), removal: .identity))
             }
-        .frame(maxWidth: .infinity)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: center)
+        .frame(maxWidth: .infinity, minHeight: 42)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(SubwayTheme.stationSurface, in: Capsule())
@@ -460,6 +506,22 @@ struct NeighborStationSignView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(AppLocalization.text("station.current"))
+    }
+
+    /// 한 줄에 들어가는 가장 큰 글자를 쓰고, 그래도 길면 두 줄로 나눈다. 가운뎃점이 있으면 그 뒤에서 줄을 바꾼다.
+    private func answerName(_ name: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach([28, 24, 20], id: \.self) { size in
+                Text(name).font(.system(size: size, weight: .bold)).lineLimit(1)
+            }
+            Text(name.replacingOccurrences(of: "·", with: "·\n"))
+                .font(.system(size: 22, weight: .bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.5)
+        }
+        // `?` 원과 같은 높이로 맞춰 패널 크기가 변하지 않게 한다.
+        .frame(height: 42)
     }
 
     private func neighborPanel(station: Station?, arrow: String) -> some View {
@@ -488,6 +550,72 @@ struct NeighborStationSignView: View {
         .frame(maxWidth: .infinity, minHeight: 48)
         .padding(.horizontal, 5)
         .accessibilityHidden(true)
+    }
+}
+
+/// 역 이름 입력창. SwiftUI `TextField`는 return을 누르면 포커스를 놓아 키보드가 내려갔다 올라오므로,
+/// 제출해도 키보드가 그대로 남도록 `UITextField`를 쓴다.
+struct AnswerTextField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    let placeholder: String
+    let tint: Color
+    let isEnabled: Bool
+    let onSubmit: () -> Void
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.textChanged), for: .editingChanged)
+        field.placeholder = placeholder
+        field.accessibilityLabel = placeholder
+        field.font = .preferredFont(forTextStyle: .title3)
+        field.adjustsFontForContentSizeCategory = true
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.returnKeyType = .next
+        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
+            field.setContentHuggingPriority(.defaultLow, for: axis)
+        }
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if field.text != text { field.text = text }
+        field.tintColor = UIColor(tint)
+        field.isEnabled = isEnabled
+        if isFocused, isEnabled, !field.isFirstResponder {
+            field.becomeFirstResponder()
+        } else if !isFocused, field.isFirstResponder {
+            field.resignFirstResponder()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: AnswerTextField
+
+        init(parent: AnswerTextField) { self.parent = parent }
+
+        @objc func textChanged(_ field: UITextField) { parent.text = field.text ?? "" }
+
+        func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            parent.onSubmit()
+            return false
+        }
+
+        // 화면을 갱신하는 도중에 불릴 수 있어 상태 변경은 다음 차례로 미룬다.
+        func textFieldDidBeginEditing(_ field: UITextField) { syncFocus(of: field) }
+        func textFieldDidEndEditing(_ field: UITextField) { syncFocus(of: field) }
+
+        private func syncFocus(of field: UITextField) {
+            Task { if parent.isFocused != field.isFirstResponder { parent.isFocused = field.isFirstResponder } }
+        }
     }
 }
 

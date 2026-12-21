@@ -106,12 +106,9 @@ struct MultiplayerContainerView: View {
             )
         case .lobby:
             lobby
-        case .countdown(let value):
-            matchPlay(countdown: value)
-        case .playing:
-            matchPlay(countdown: nil)
-        case .roundResult:
-            matchPlay(countdown: nil)
+        case .countdown, .playing, .roundResult:
+            // 한 갈래로 묶어야 라운드가 바뀌어도 같은 화면이 유지되어 표지판이 이어서 움직인다.
+            MultiplayerPlayView(coordinator: coordinator, catalog: catalog, countdown: countdownValue)
         case .matchResult:
             result
         case .cancelled(let message), .failed(let message):
@@ -281,8 +278,8 @@ struct MultiplayerContainerView: View {
         .background(SubwayTheme.background.ignoresSafeArea())
     }
 
-    private func matchPlay(countdown: Int?) -> some View {
-        MultiplayerPlayView(coordinator: coordinator, catalog: catalog, countdown: countdown)
+    private var countdownValue: Int? {
+        if case .countdown(let value) = coordinator.screenState { value } else { nil }
     }
 
     private var result: some View {
@@ -482,6 +479,7 @@ private struct JoinCodeView: View {
 
 private struct MultiplayerPlayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query private var settings: [AppSettingsRecord]
     @ObservedObject var coordinator: MatchCoordinator
     let catalog: TransitCatalog
     let countdown: Int?
@@ -509,7 +507,11 @@ private struct MultiplayerPlayView: View {
                     .padding(.top, keyboardPresented ? 4 : 12)
 
                     HStack {
-                        Label(AppLocalization.format("time.seconds.format", Int(ceil(coordinator.timeRemaining))), systemImage: "timer")
+                        CountdownSecondsLabel(
+                            text: AppLocalization.format("time.seconds.format", Int(ceil(timeRemaining))),
+                            widestText: AppLocalization.format("time.seconds.format", Int(roundDuration)),
+                            remaining: timeRemaining
+                        )
                         Spacer()
                         Text(AppLocalization.format(
                             "score.pointsAndRank.format",
@@ -522,20 +524,31 @@ private struct MultiplayerPlayView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, keyboardPresented ? 6 : 18)
 
-                    ProgressView(value: coordinator.timeRemaining, total: 10)
-                        .tint(line.color)
-                        .padding(.horizontal, 24)
-                        .padding(.top, 8)
+                    // 멀티 점수는 남은 시간에 따라 줄지 않으므로(도착 순서 보너스만 있음) 감점 눈금이 없다.
+                    TrainCountdownView(
+                        remaining: timeRemaining,
+                        duration: roundDuration,
+                        color: line.color,
+                        detail: line.colorForeground,
+                        updateInterval: 0.1
+                    )
+                    .slidesBetweenQuestions(id: coordinator.roundIndex, reduceMotion: reduceMotion)
+                    .animation(slideAnimation, value: coordinator.roundIndex)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
 
                     NeighborStationSignView(
                         previous: question.previousStationID.flatMap { catalog.stationByID[$0] },
                         next: question.nextStationID.flatMap { catalog.stationByID[$0] },
                         line: line,
                         compact: keyboardPresented,
-                        concealed: countdown != nil
+                        concealed: countdown != nil,
+                        center: signCenter
                     )
-                        .padding(.horizontal, AppLayout.pageHorizontal)
-                        .padding(.top, keyboardPresented ? 8 : 28)
+                    .padding(.horizontal, AppLayout.pageHorizontal)
+                    .slidesBetweenQuestions(id: coordinator.roundIndex, reduceMotion: reduceMotion)
+                    .animation(slideAnimation, value: coordinator.roundIndex)
+                    .padding(.top, keyboardPresented ? 8 : 28)
 
                     VStack(spacing: keyboardPresented ? 10 : 18) {
                         Text(AppLocalization.text("game.stationQuestion")).font(.largeTitle.bold())
@@ -570,13 +583,61 @@ private struct MultiplayerPlayView: View {
         .background(SubwayTheme.background.ignoresSafeArea())
         .overlay { countdownOverlay }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: countdown == nil)
+        .finalCountdownHaptics(
+            remaining: timeRemaining,
+            isActive: coordinator.screenState == .playing && !coordinator.localAnswerLocked && (settings.first?.hapticsEnabled ?? true)
+        )
         .sheet(isPresented: $showRanking) { RankingSheet(players: coordinator.matchPlayers) }
-        .task { focused = coordinator.screenState == .playing }
+        .task {
+            focused = coordinator.screenState == .playing
+            if isSoundEnabled { await SoundPlayer.shared.preload() }
+        }
         .onChange(of: coordinator.roundIndex) { _, _ in answer = ""; restoreFocus() }
-        .onChange(of: coordinator.screenState) { _, state in if state == .playing { restoreFocus() } }
+        .onChange(of: coordinator.screenState) { old, state in
+            if state == .playing { restoreFocus() }
+            playSound(from: old, to: state)
+        }
+        .onChange(of: coordinator.localAnswerResultCount) { _, _ in
+            playSound(coordinator.feedbackIsCorrect ? .arrival : .brake)
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardPresented = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardPresented = false }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: keyboardPresented)
+    }
+
+    private var roundDuration: TimeInterval {
+        coordinator.configuration?.roundDuration ?? MultiplayerRoomConfiguration.defaultRoundDuration
+    }
+
+    /// 카운트다운 중에는 지난 경기의 남은 시간이 보이지 않게 가득 찬 값으로 둔다.
+    private var timeRemaining: TimeInterval {
+        countdown == nil ? coordinator.timeRemaining : roundDuration
+    }
+
+    /// 표지판과 선로만 미끄러진다. 정답 문구와 라운드 숫자는 바로 바뀌어 다음 문제와 겹쳐 보이지 않는다.
+    private var slideAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: QuestionStage.Phase.sliding.duration())
+    }
+
+    private var signCenter: NeighborStationSignView.Center {
+        guard coordinator.screenState == .roundResult else { return .question }
+        return .answer(coordinator.revealedAnswer, isCorrect: coordinator.feedbackIsCorrect)
+    }
+
+    private var isSoundEnabled: Bool { settings.first?.soundEffectsEnabled ?? true }
+
+    private func playSound(_ effect: SoundEffect) {
+        guard isSoundEnabled else { return }
+        SoundPlayer.shared.play(effect)
+    }
+
+    /// 카운트다운이 끝나면 출발음, 맞히지 못한 채 라운드가 끝나면 시간 초과음을 낸다.
+    private func playSound(from old: MatchCoordinator.ScreenState, to new: MatchCoordinator.ScreenState) {
+        switch (old, new) {
+        case (.countdown, .playing): playSound(.door)
+        case (.playing, .roundResult) where !coordinator.feedbackIsCorrect: playSound(.brake)
+        default: break
+        }
     }
 
     private var feedbackText: String {
